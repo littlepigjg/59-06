@@ -1,0 +1,16 @@
+{
+  "data": [
+    {"name": "张三", "phone": "13800138000", "age": 25},
+    {"name": "李四", "phone": "13900139000", "age": 30}
+  ],
+  "fields": [
+    {"name": "name", "type": "name", "config": {"preserveGender": true}},
+    {"name": "phone", "type": "phone"},
+    {"name": "age", "type": "number", "config": {"noise": 0.1}}
+  ],
+  "seed": 12345,
+  "options": {
+    "preserveStatistics": true,
+    "preserveFormat": true
+  }
+}

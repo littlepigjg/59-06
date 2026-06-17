@@ -25,7 +25,11 @@ app.get('/api', (req, res) => {
       'POST /api/export/json': '导出JSON',
       'POST /api/export/csv': '导出CSV',
       'GET /api/types': '获取支持的类型和格式',
-      'GET /api/templates': '获取预设模板'
+      'GET /api/templates': '获取预设模板',
+      'GET /api/mask/types': '获取支持的脱敏类型',
+      'POST /api/mask/analyze': '分析数据统计特征',
+      'POST /api/mask': '数据脱敏',
+      'POST /api/mask/unmask': '数据还原（脱敏可逆）'
     }
   });
 });

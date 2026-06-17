@@ -3,6 +3,7 @@ const router = express.Router();
 const ModelParser = require('../models/ModelParser');
 const DataGenerator = require('../generator/DataGenerator');
 const DataConverter = require('../utils/converter');
+const DataMasker = require('../masker/DataMasker');
 
 const modelParser = new ModelParser();
 
@@ -240,6 +241,138 @@ router.get('/templates', (req, res) => {
       }
     ]
   });
+});
+
+router.get('/mask/types', (req, res) => {
+  res.json({
+    success: true,
+    data: {
+      types: [
+        { value: 'name', label: '姓名', icon: '👤', description: '脱敏姓名，可保持性别一致' },
+        { value: 'phone', label: '手机号', icon: '📱', description: '脱敏手机号，保持运营商号段' },
+        { value: 'email', label: '邮箱', icon: '📧', description: '脱敏邮箱地址' },
+        { value: 'idCard', label: '身份证号', icon: '🪪', description: '脱敏身份证号，保持格式正确' },
+        { value: 'address', label: '地址', icon: '🏠', description: '脱敏地址信息' },
+        { value: 'bankCard', label: '银行卡号', icon: '💳', description: '脱敏银行卡号' },
+        { value: 'number', label: '数字', icon: '🔢', description: '脱敏数字，添加噪声或保持分布' },
+        { value: 'date', label: '日期', icon: '📅', description: '脱敏日期，添加噪声或保持范围' },
+        { value: 'string', label: '字符串', icon: '📝', description: '脱敏字符串，可保持格式' },
+        { value: 'custom', label: '自定义', icon: '⚙️', description: '自定义脱敏规则' }
+      ]
+    }
+  });
+});
+
+router.post('/mask/analyze', (req, res) => {
+  try {
+    const { data, fields } = req.body;
+
+    if (!data || !Array.isArray(data)) {
+      throw new Error('数据必须是数组格式');
+    }
+
+    if (!fields || !Array.isArray(fields)) {
+      throw new Error('字段配置必须是数组格式');
+    }
+
+    const seed = req.body.seed || Date.now();
+    const masker = new DataMasker(seed, req.body.options);
+    const statistics = masker.analyze(data, fields);
+
+    res.json({
+      success: true,
+      data: {
+        statistics: statistics,
+        seed: seed
+      }
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+router.post('/mask', (req, res) => {
+  try {
+    const { data, fields, seed } = req.body;
+
+    if (!data || !Array.isArray(data)) {
+      throw new Error('数据必须是数组格式');
+    }
+
+    if (!fields || !Array.isArray(fields)) {
+      throw new Error('字段配置必须是数组格式');
+    }
+
+    const actualSeed = seed || Date.now();
+    const options = req.body.options || {};
+    const masker = new DataMasker(actualSeed, options);
+
+    if (req.body.analyze !== false) {
+      masker.analyze(data, fields);
+    }
+
+    const maskedData = masker.mask(data, fields);
+    const mappings = masker.getMappings();
+    const reverseMappings = masker.getReverseMappings();
+    const statistics = masker.statistics;
+
+    res.json({
+      success: true,
+      data: {
+        data: maskedData,
+        seed: actualSeed,
+        statistics: statistics,
+        mappings: mappings,
+        reverseMappings: reverseMappings,
+        originalCount: data.length,
+        maskedCount: maskedData.length
+      }
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      error: error.message
+    });
+  }
+});
+
+router.post('/mask/unmask', (req, res) => {
+  try {
+    const { data, fields, reverseMappings, seed } = req.body;
+
+    if (!data || !Array.isArray(data)) {
+      throw new Error('数据必须是数组格式');
+    }
+
+    if (!fields || !Array.isArray(fields)) {
+      throw new Error('字段配置必须是数组格式');
+    }
+
+    const actualSeed = seed || Date.now();
+    const masker = new DataMasker(actualSeed);
+
+    if (reverseMappings) {
+      masker.reverseMappings = reverseMappings;
+    }
+
+    const unmaskedData = masker.unmask(data, fields);
+
+    res.json({
+      success: true,
+      data: {
+        data: unmaskedData,
+        seed: actualSeed
+      }
+    });
+  } catch (error) {
+    res.status(400).json({
+      success: false,
+      error: error.message
+    });
+  }
 });
 
 module.exports = router;

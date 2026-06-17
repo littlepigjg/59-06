@@ -453,6 +453,293 @@
               </div>
             </el-tab-pane>
 
+            <el-tab-pane label="数据脱敏" name="mask">
+              <div class="mask-panel">
+                <el-card class="mask-input-card">
+                  <template #header>
+                    <div class="card-header with-actions">
+                      <span class="card-title">
+                        <el-icon><Lock /></el-icon>
+                        原始数据输入
+                      </span>
+                      <div class="header-actions">
+                        <el-button type="primary" @click="loadSampleMaskData">
+                          <el-icon><MagicStick /></el-icon>
+                          加载示例数据
+                        </el-button>
+                        <el-upload
+                          :show-file-list="false"
+                          :on-change="handleFileUpload"
+                          accept=".json,.csv"
+                        >
+                          <el-button type="success">
+                            <el-icon><Upload /></el-icon>
+                            上传文件
+                          </el-button>
+                        </el-upload>
+                      </div>
+                    </div>
+                  </template>
+
+                  <el-tabs v-model="maskInputTab" class="mask-input-tabs">
+                    <el-tab-pane label="JSON 格式" name="json">
+                      <el-input
+                        type="textarea"
+                        v-model="maskInputJson"
+                        :rows="10"
+                        placeholder="请输入JSON数组格式的原始数据，例如：&#10;[&#10;  {\"name\": \"张三\", \"phone\": \"13800138000\", \"age\": 25},&#10;  {\"name\": \"李四\", \"phone\": \"13900139000\", \"age\": 30}&#10;]"
+                        class="mask-textarea"
+                      />
+                    </el-tab-pane>
+                    <el-tab-pane label="字段配置" name="fields">
+                      <div class="mask-fields-header">
+                        <el-button type="primary" size="small" @click="addMaskField">
+                          <el-icon><Plus /></el-icon>
+                          添加脱敏字段
+                        </el-button>
+                        <el-button type="info" size="small" @click="autoDetectMaskFields" :disabled="!hasMaskInputData">
+                          <el-icon><Search /></el-icon>
+                          自动识别字段
+                        </el-button>
+                      </div>
+
+                      <div class="mask-field-list">
+                        <div
+                          v-for="(field, index) in maskFields"
+                          :key="index"
+                          class="mask-field-item"
+                        >
+                          <div class="mask-field-main">
+                            <el-input
+                              v-model="field.name"
+                              placeholder="字段名"
+                              size="small"
+                              class="field-name-input"
+                            />
+                            <el-select
+                              v-model="field.type"
+                              placeholder="选择脱敏类型"
+                              size="small"
+                              class="field-type-select"
+                            >
+                              <el-option
+                                v-for="type in maskTypes"
+                                :key="type.value"
+                                :label="`${type.icon} ${type.label}`"
+                                :value="type.value"
+                              />
+                            </el-select>
+                            <el-input
+                              v-model="field.label"
+                              placeholder="显示标签（可选）"
+                              size="small"
+                              class="field-label-input"
+                            />
+                            <el-button
+                              type="danger"
+                              size="small"
+                              text
+                              @click="removeMaskField(index)"
+                            >
+                              <el-icon><Delete /></el-icon>
+                            </el-button>
+                          </div>
+
+                          <div class="mask-field-config" v-if="field.type === 'name'">
+                            <el-checkbox v-model="field.config.preserveGender">保持性别一致</el-checkbox>
+                            <el-checkbox v-model="field.config.preserveSurname">保留姓氏</el-checkbox>
+                          </div>
+
+                          <div class="mask-field-config" v-if="field.type === 'phone'">
+                            <el-checkbox v-model="field.config.preserveSuffixPattern">保留后缀格式</el-checkbox>
+                          </div>
+
+                          <div class="mask-field-config" v-if="field.type === 'email'">
+                            <el-checkbox v-model="field.config.preserveUsernameLength">保持用户名长度</el-checkbox>
+                            <el-checkbox v-model="field.config.preserveDomain">保留域名</el-checkbox>
+                          </div>
+
+                          <div class="mask-field-config" v-if="field.type === 'idCard'">
+                            <el-checkbox v-model="field.config.preserveRegion">保留地区码</el-checkbox>
+                            <el-checkbox v-model="field.config.preserveBirthday">保留出生日期</el-checkbox>
+                          </div>
+
+                          <div class="mask-field-config" v-if="field.type === 'number'">
+                            <el-form-item label="噪声比例" size="small" class="inline-form-item">
+                              <el-slider v-model="field.config.noise" :min="0" :max="0.5" :step="0.01" show-input style="width: 200px;" />
+                            </el-form-item>
+                            <el-form-item label="小数位数" size="small" class="inline-form-item">
+                              <el-input-number v-model="field.config.decimal" :min="0" :max="10" size="small" />
+                            </el-form-item>
+                          </div>
+
+                          <div class="mask-field-config" v-if="field.type === 'date'">
+                            <el-form-item label="噪声天数" size="small" class="inline-form-item">
+                              <el-input-number v-model="field.config.noiseDays" :min="0" :max="365" size="small" />
+                            </el-form-item>
+                            <el-form-item label="日期格式" size="small" class="inline-form-item">
+                              <el-select v-model="field.config.format" size="small" placeholder="选择格式">
+                                <el-option label="YYYY-MM-DD HH:mm:ss" value="YYYY-MM-DD HH:mm:ss" />
+                                <el-option label="YYYY-MM-DD" value="YYYY-MM-DD" />
+                                <el-option label="YYYY/MM/DD" value="YYYY/MM/DD" />
+                              </el-select>
+                            </el-form-item>
+                          </div>
+                        </div>
+                      </div>
+
+                      <el-empty v-if="maskFields.length === 0" description="请添加脱敏字段或点击自动识别" />
+                    </el-tab-pane>
+                  </el-tabs>
+
+                  <div class="mask-actions">
+                    <el-form inline>
+                      <el-form-item label="随机种子">
+                        <el-input-number v-model="maskSeed" :min="0" :max="999999999" size="default" />
+                      </el-form-item>
+                      <el-form-item>
+                        <el-button type="primary" @click="randomMaskSeed">
+                          <el-icon><Refresh /></el-icon>
+                          随机种子
+                        </el-button>
+                      </el-form-item>
+                      <el-form-item>
+                        <el-checkbox v-model="maskOptions.preserveStatistics">保留统计特征</el-checkbox>
+                      </el-form-item>
+                      <el-form-item>
+                        <el-checkbox v-model="maskOptions.preserveFormat">保留格式</el-checkbox>
+                      </el-form-item>
+                      <el-form-item>
+                        <el-button type="primary" @click="analyzeMaskData" :disabled="!canAnalyzeMaskData" :loading="maskAnalyzing">
+                          <el-icon><DataAnalysis /></el-icon>
+                          分析数据
+                        </el-button>
+                        <el-button type="success" @click="executeMask" :disabled="!canExecuteMask" :loading="masking">
+                          <el-icon><Lock /></el-icon>
+                          执行脱敏
+                        </el-button>
+                        <el-button type="warning" @click="executeUnmask" :disabled="!canUnmask" :loading="unmasking">
+                          <el-icon><Unlock /></el-icon>
+                          还原数据
+                        </el-button>
+                      </el-form-item>
+                    </el-form>
+                  </div>
+                </el-card>
+
+                <el-card v-if="maskStatistics" class="mask-stats-card">
+                  <template #header>
+                    <div class="card-header">
+                      <span class="card-title">
+                        <el-icon><DataAnalysis /></el-icon>
+                        数据统计分析
+                      </span>
+                    </div>
+                  </template>
+                  <el-row :gutter="20">
+                    <el-col :span="8" v-for="(stats, fieldName) in maskStatistics" :key="fieldName">
+                      <el-card class="stats-mini-card">
+                        <template #header>
+                          <strong>{{ fieldName }}</strong>
+                          <el-tag size="small" type="info">{{ stats.type }}</el-tag>
+                        </template>
+                        <div class="stats-content">
+                          <div class="stats-item">
+                            <span class="stats-label">数据量:</span>
+                            <span class="stats-value">{{ stats.count }}</span>
+                          </div>
+                          <div class="stats-item">
+                            <span class="stats-label">空值数:</span>
+                            <span class="stats-value">{{ stats.nullCount }}</span>
+                          </div>
+                          <div class="stats-item">
+                            <span class="stats-label">唯一值:</span>
+                            <span class="stats-value">{{ stats.uniqueCount }}</span>
+                          </div>
+                          <div v-if="stats.min !== undefined" class="stats-item">
+                            <span class="stats-label">最小值:</span>
+                            <span class="stats-value">{{ stats.min }}</span>
+                          </div>
+                          <div v-if="stats.max !== undefined" class="stats-item">
+                            <span class="stats-label">最大值:</span>
+                            <span class="stats-value">{{ stats.max }}</span>
+                          </div>
+                          <div v-if="stats.avg !== undefined" class="stats-item">
+                            <span class="stats-label">平均值:</span>
+                            <span class="stats-value">{{ stats.avg.toFixed(2) }}</span>
+                          </div>
+                          <div v-if="stats.genderDistribution" class="stats-item">
+                            <span class="stats-label">性别分布:</span>
+                            <span class="stats-value">
+                              男 {{ (stats.genderDistribution.male * 100).toFixed(1) }}%,
+                              女 {{ (stats.genderDistribution.female * 100).toFixed(1) }}%
+                            </span>
+                          </div>
+                          <div v-if="stats.carrierDistribution" class="stats-item">
+                            <span class="stats-label">运营商:</span>
+                            <span class="stats-value">
+                              移动 {{ (stats.carrierDistribution.chinaMobile * 100).toFixed(1) }}%,
+                              联通 {{ (stats.carrierDistribution.chinaUnicom * 100).toFixed(1) }}%,
+                              电信 {{ (stats.carrierDistribution.chinaTelecom * 100).toFixed(1) }}%
+                            </span>
+                          </div>
+                        </div>
+                      </el-card>
+                    </el-col>
+                  </el-row>
+                </el-card>
+
+                <el-card v-if="maskResultData.length > 0" class="mask-result-card">
+                  <template #header>
+                    <div class="card-header with-actions">
+                      <span class="card-title">
+                        <el-icon><View /></el-icon>
+                        脱敏结果 ({{ maskResultData.length }} 条)
+                      </span>
+                      <div class="header-actions">
+                        <el-tag v-if="maskSeed" size="small" type="success">种子: {{ maskSeed }}</el-tag>
+                        <el-button type="success" @click="exportMaskJSON">
+                          <el-icon><Download /></el-icon>
+                          导出 JSON
+                        </el-button>
+                        <el-button type="warning" @click="exportMaskCSV">
+                          <el-icon><Document /></el-icon>
+                          导出 CSV
+                        </el-button>
+                        <el-button type="primary" @click="copyMaskMappings">
+                          <el-icon><CopyDocument /></el-icon>
+                          复制映射表
+                        </el-button>
+                      </div>
+                    </div>
+                  </template>
+
+                  <el-table :data="maskResultData" stripe border style="width: 100%;" max-height="400px">
+                    <el-table-column
+                      v-for="field in maskFields"
+                      :key="field.name"
+                      :prop="field.name"
+                      :label="field.label || field.name"
+                      min-width="180"
+                    >
+                      <template #default="{ row, $index }">
+                        <div class="mask-compare-cell">
+                          <div class="original-value" v-if="maskOriginalData[$index]">
+                            <span class="value-label">原始:</span>
+                            <span class="value-text original">{{ maskOriginalData[$index][field.name] }}</span>
+                          </div>
+                          <div class="masked-value">
+                            <span class="value-label">脱敏:</span>
+                            <span class="value-text masked">{{ row[field.name] }}</span>
+                          </div>
+                        </div>
+                      </template>
+                    </el-table-column>
+                  </el-table>
+                </el-card>
+              </div>
+            </el-tab-pane>
+
             <el-tab-pane label="API 文档" name="api">
               <el-card class="api-card">
                 <template #header>
@@ -483,6 +770,21 @@
                 </div>
 
                 <el-divider />
+
+                <div class="api-section">
+                  <h3>POST /api/mask</h3>
+                  <p>数据脱敏 - 将真实数据转换为符合规则的Mock数据</p>
+                  <el-input type="textarea" :rows="12" readonly class="code-block"
+                    :value="maskApiExample"
+                  />
+                </div>
+
+                <el-divider />
+
+                <div class="api-section">
+                  <h3>POST /api/mask/unmask</h3>
+                  <p>数据还原 - 使用映射表恢复原始数据（脱敏可逆）</p>
+                </div>
 
                 <div class="api-section">
                   <h3>POST /api/export/json</h3>
